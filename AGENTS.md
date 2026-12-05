@@ -158,6 +158,7 @@
 - 每个 HTTP 服务提供 Swagger；公开路由、环境变量和部署方式必须同步更新 README。
 - Docker 容器使用非 root 用户；所有业务服务归属同一个 `chat-web-service` Compose 项目并接入 `chat-web-infrastructure` 外部网络。
 - 各服务由独立 Compose 文件部署时禁止使用 `--remove-orphans`，避免部署一个服务时删除同组的其他微服务。
+- 服务部署完成后，必须把部署结果推送到已接入的微信机器人：仓库名、版本号、流水线结果和失败原因。推送走 DSH-IM 主动投递接口 `POST http://127.0.0.1:57372/api/dsh-im/delivery/messages`，请求体为 `{ botId, targetId, text }`。`botId` 取 `C:\Users\admin\.dsh\integrations\dsh-weixin\config.json` 中已接入账号的 `botId`；`targetId` 取该机器人在 DSH-IM 设置页保存的投递目标，当前尚未配置，配置后把别名补进本条。机器人离线或目标未配置时在会话中说明，不得因此判定部署失败，也不得把凭据、Token 或密钥写进推送内容。
 
 ## 代码验证与分支规则
 
