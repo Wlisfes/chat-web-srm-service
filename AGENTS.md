@@ -76,7 +76,7 @@
 - Controller 的 `GET` 只接收 `@Query()` DTO，`POST` 只接收 `@Body()` DTO；局部变量使用 `query`、`body` 或 `input` 等能够准确表达来源的名称，无请求 DTO 的接口不制造空 DTO。每个接口都必须使用 `ApiServiceDecorator` 完整声明请求来源、请求 DTO、响应 DTO、数组标识和中文说明。
 - Service 负责业务编排和事务边界，公开接口方法必须添加简洁中文职责注释并显式声明 `Promise<...>` 返回类型；入参优先接收完整 DTO，不得要求 Controller 拆字段或做协议转换。DTO 在 Service 中统一使用 `import * as XxxDto` 归组引用。
 - 分页查询统一返回 `PageResult<Entity>`，使用 `DataBaseService.builder` 构造 QueryBuilder，别名统一为 `t`；筛选、排序、分页和 `getManyAndCount` 应在同一 builder 回调内清晰完成。禁止在业务模块重复封装 QueryBuilder 或创建无意义 Repository Adapter。
-- 可复用的实体查找、存在性校验、唯一性校验、树校验、锁表等工具逻辑放入同模块 `<module>.utils.service.ts`，使用 `@Injectable()` 并由 Module 注册注入；主 Service 只保留用例编排。不得把仅调用一次且没有复用价值的简单业务步骤机械拆成工具类。
+- 实体查找、存在性校验、唯一性校验、归属校验、身份解析、树校验、锁表等工具方法必须放入同模块 `<module>.utils.service.ts`（例如 `template.service.ts` 的 `resolveCustomerKeyId`、`assertCustomerApp`、`assertCustomerTemplate` 对应 `template.utils.service.ts`），使用 `@Injectable()` 并由 Module 注册注入；主 Service 只保留用例编排，不得把这类工具方法留成 Service 的 `private` 方法。不得把仅调用一次且没有复用价值的简单业务步骤机械拆成工具类。
 - 多步写操作、唯一性检查、层级结构调整和关联关系替换必须由 Service 明确建立事务；需要并发保护时通过 Utils Service 锁定相关数据，再执行校验和写入。
 - 普通业务入参中可选字段的空值判断统一使用 `class-validator` 的 `isEmpty`、`isNotEmpty`；禁止编写 `input.xxx !== undefined && ...` 或用隐式 truthy/falsy 代替该类入参判空。只有必须区分“字段未传”和“显式传入 null”的三态更新字段可以直接判断 `undefined`，且必须保留该语义说明；实体查询结果、基础设施配置解析、布尔值判断、枚举比较和两个已确认非空值之间的相等性比较不受此限制。
 - DTO 必须放在模块 `dto/` 目录，优先通过 `PickType`、`PartialType`、`IntersectionType` 复用 `chat-web-base-schema` DTO；分页 DTO 继承公共 `PageDto`。字段必须具备 Swagger 示例/说明、必要的类型转换和中文校验消息。
@@ -158,6 +158,7 @@
 - 每个 HTTP 服务提供 Swagger；公开路由、环境变量和部署方式必须同步更新 README。
 - Docker 容器使用非 root 用户；所有业务服务归属同一个 `chat-web-service` Compose 项目并接入 `chat-web-infrastructure` 外部网络。
 - 各服务由独立 Compose 文件部署时禁止使用 `--remove-orphans`，避免部署一个服务时删除同组的其他微服务。
+- 服务部署完成后，必须把部署结果推送到已接入的微信机器人：仓库名、版本号、流水线结果和失败原因。推送走当前 DSH Host 的主动投递接口 `POST http://127.0.0.1:<Host端口>/api/dsh-im/delivery/messages`，请求体为 `{ botId, targetId, text }`。端口以 Host 启动时显示的地址为准，当前为 `54302`，不要使用已失效的 `57372`。调用参数固定为 `botId` `wx_50e70c12ef3b276b79c5cbfb`、`targetId` `tgt_510631a97058c782`，对应 `C:\Users\admin\.dsh\integrations\dsh-weixin\workspaces.json` 中已保存的投递目标。机器人离线或接口不可达时在会话中说明，不得因此判定部署失败，也不得把凭据、Token 或密钥写进推送内容。
 
 ## 代码验证与分支规则
 
@@ -165,6 +166,7 @@
 - 远程仓库只保留 `main`、`developer` 两个长期分支；需求开发使用的临时分支必须先合并到 `developer`，发布时同步合并到 `main`，两边合并并验证通过后立即删除临时分支（远程和本地），不得保留其他长期或已完成分支。
 - 单个小功能、样式调整或普通缺陷修复完成后，只提交并推送到 `developer`，不得立即合并 `main` 或触发构建部署流水线；应累计一批已完成且验证通过的改动后统一发布。只有用户明确要求发布/部署，或确属需要立即上线的紧急修复时，才允许单独合并 `main` 并触发流水线。
 - 至少执行格式检查、TypeScript 类型检查和 Nest 构建。
+- Agent 为验证自行启动的本地服务、watch 进程、临时容器或端口监听，验证结束后必须立即关闭，并确认端口不再监听；不得留给用户手动清理，也不得因此重启或停止用户原本正在运行的进程。
 - 涉及代理、数据库、服务发现或部署时，必须增加对应的运行级验证。
 - 修改公共工程规约时，同步检查所有现有微服务，避免只修新项目而留下配置分叉。
 
@@ -228,7 +230,7 @@
 - Service 负责业务编排和事务边界；公开 HTTP 方法必须添加简洁中文职责注释并显式声明 `Promise<...>` 返回类型，优先接收完整 DTO。模块请求 DTO 在 Service 中使用 `import * as XxxDto` 归组引用，响应 DTO 可以按名称导入。
 - DTO 和接口枚举放在模块 `dto/` 目录，优先通过 `PickType`、`PartialType`、`IntersectionType` 复用共享 DTO；分页 DTO 继承公共 `PageDto`。字段必须提供 Swagger 示例/说明、必要的类型转换和中文校验消息。
 - 查询统一优先使用 `DataBaseService.builder`，QueryBuilder 别名固定为 `t`；分页响应固定为 `page`、`size`、`total`、`list`。事务、批量关系写入及 TypeORM 必须原生能力可以继续使用 `EntityManager`/`Repository`，禁止重复封装 QueryBuilder 或创建 Adapter。
-- 可复用的实体查找、存在性/唯一性校验、锁和状态维护必须抽入 `<module>.utils.service.ts`，使用 `@Injectable()` 并由 Module 注册注入；仅调用一次且无复用价值的简单步骤不得机械拆成 Utils Service。Module 按 `imports`、`controllers`、`providers`、`exports` 组织。
+- 实体查找、存在性校验、唯一性校验、归属校验、身份解析、树校验、锁表和状态维护等工具方法必须放入同模块 `<module>.utils.service.ts`，使用 `@Injectable()` 并由 Module 注册注入；主 Service 只保留用例编排，不得把这类工具方法留成 Service 的 `private` 方法。仅调用一次且无复用价值的简单步骤不得机械拆成 Utils Service。Module 按 `imports`、`controllers`、`providers`、`exports` 组织。
 - 多步校验后写入、读取旧状态后更新、批次发布和多表状态变更必须由 Service 建立 TypeORM 事务；Utils 方法参与事务时接收 `EntityManager` 并始终使用该 Manager 的 Repository，需要并发保护时先锁定相关数据。
 - 普通业务可选入参统一使用 `class-validator` 的 `isEmpty`、`isNotEmpty` 判空，禁止手写 `input.xxx !== undefined && ...` 或用隐式 truthy/falsy 代替。只有必须区分“未传、显式 null、具体值”的三态字段可以直接判断 `undefined`，且必须紧邻中文语义说明；实体/Map 查询结果可用 `if (!entity)` 收窄，基础设施配置、布尔值、枚举、集合长度及已确认非空值比较不受此限制。
 - 重构不得改变公开路由、鉴权、HTTP 状态、请求字段、响应结构、异常消息、事务语义以及 Skyline/Finance Feign 调用和 Bearer Token 转发行为。
