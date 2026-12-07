@@ -42,7 +42,7 @@ test('SRM 部署运行时只生成启动与 Nacos 参数', () => {
 
 test('SRM 部署前先准备运行环境再切换容器', () => {
     const workflow = readFileSync(resolve(__dirname, '../.github/workflows/deploy.yml'), 'utf8')
-    const bootstrapIndex = workflow.indexOf('sh deploy/bootstrap-runtime.sh "$DEPLOY_PATH"')
+    const bootstrapIndex = workflow.indexOf('sh ${DEPLOY_FILES}/bootstrap-runtime.sh "$DEPLOY_PATH"')
     const deployIndex = workflow.indexOf('./deploy.sh "$IMAGE" compose.yml')
     assert.ok(bootstrapIndex >= 0)
     assert.ok(deployIndex > bootstrapIndex)
